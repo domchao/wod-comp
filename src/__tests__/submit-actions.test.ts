@@ -51,12 +51,10 @@ function buildSupabaseMock({
         return {
           select: vi.fn().mockReturnThis(),
           eq: vi.fn().mockReturnThis(),
-          single: vi
-            .fn()
-            .mockResolvedValue({
-              data: { group_id: GROUP_ID, week_start_date: weekStartDate },
-              error: null,
-            }),
+          single: vi.fn().mockResolvedValue({
+            data: { group_id: GROUP_ID, week_start_date: weekStartDate },
+            error: null,
+          }),
         };
       }
       if (table === "groups") {
