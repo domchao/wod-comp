@@ -215,15 +215,15 @@ export default async function GroupPage({
               </p>
             )}
             <p className="text-xs text-zinc-400">{METRIC_LABELS[currentWorkout.metric_type]}</p>
-            {isCurrentWeek && (
+            {(isCurrentWeek || !mySubmission) && (
               <div className="flex gap-3 pt-1 flex-wrap">
                 <Link
-                  href={`/group/${id}/submit`}
+                  href={`/group/${id}/submit${isCurrentWeek ? "" : `?week=${effectiveWeek}`}`}
                   className="inline-block rounded-md bg-zinc-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-zinc-700 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-200"
                 >
                   {mySubmission ? "Update your result" : "Log your result →"}
                 </Link>
-                {(isAdmin || isWorkoutCreator) && (
+                {isCurrentWeek && (isAdmin || isWorkoutCreator) && (
                   <Link
                     href={`/group/${id}/workout/${currentWorkout.id}/edit`}
                     className="text-xs text-zinc-500 underline hover:text-zinc-900"
@@ -231,7 +231,7 @@ export default async function GroupPage({
                     Edit
                   </Link>
                 )}
-                {isAdmin && (
+                {isCurrentWeek && isAdmin && (
                   <form action={deleteWorkout}>
                     <input type="hidden" name="workout_id" value={currentWorkout.id} />
                     <input type="hidden" name="group_id" value={id} />

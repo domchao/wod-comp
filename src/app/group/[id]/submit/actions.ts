@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
+import { formatWeekStart } from "@/lib/rotation";
 import { sendPushToGroupMembers } from "@/lib/push";
 import { encodeRoundsReps } from "@/lib/submissions";
 
@@ -52,31 +53,48 @@ export async function submitResult(_prevState: unknown, formData: FormData) {
 
   if (!membership) return { error: "You are not a member of this group" };
 
-  const { error } = await supabase
-    .from("submissions")
-    .upsert(
-      { workout_id: workoutId, user_id: user.id, value, notes, rx },
-      { onConflict: "workout_id,user_id" }
-    );
-
-  if (error) return { error: error.message };
-
-  const [{ data: profile }, { data: workout }] = await Promise.all([
-    supabase.from("profiles").select("name").eq("id", user.id).single(),
-    supabase.from("workouts").select("group_id").eq("id", workoutId).single(),
+  const [{ data: workout }, { data: group }] = await Promise.all([
+    supabase.from("workouts").select("group_id, week_start_date").eq("id", workoutId).single(),
+    supabase.from("groups").select("timezone").eq("id", groupId).single(),
   ]);
 
-  if (workout?.group_id) {
-    sendPushToGroupMembers(
-      workout.group_id,
-      {
-        title: "New result logged",
-        body: `${profile?.name ?? "Someone"} just logged their result`,
-        url: `/group/${workout.group_id}`,
-      },
-      user.id
-    ).catch(console.error);
+  if (!workout) return { error: "Workout not found" };
+
+  const todayWeekStr = formatWeekStart(new Date(), group?.timezone ?? "UTC");
+  const isPastWeek = workout.week_start_date < todayWeekStr;
+
+  // Past weeks can only be backfilled once — editing an already-logged result stays admin-only.
+  const { error } = isPastWeek
+    ? await supabase
+        .from("submissions")
+        .insert({ workout_id: workoutId, user_id: user.id, value, notes, rx })
+    : await supabase
+        .from("submissions")
+        .upsert(
+          { workout_id: workoutId, user_id: user.id, value, notes, rx },
+          { onConflict: "workout_id,user_id" }
+        );
+
+  if (error) {
+    if (error.code === "23505") return { error: "You've already logged a result for that week" };
+    return { error: error.message };
   }
 
-  redirect(`/group/${groupId}`);
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("name")
+    .eq("id", user.id)
+    .single();
+
+  sendPushToGroupMembers(
+    workout.group_id,
+    {
+      title: "New result logged",
+      body: `${profile?.name ?? "Someone"} just logged their result`,
+      url: `/group/${workout.group_id}`,
+    },
+    user.id
+  ).catch(console.error);
+
+  redirect(`/group/${groupId}${isPastWeek ? `?week=${workout.week_start_date}` : ""}`);
 }
